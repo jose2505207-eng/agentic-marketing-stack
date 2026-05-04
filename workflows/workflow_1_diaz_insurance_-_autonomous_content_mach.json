@@ -1,0 +1,517 @@
+{
+  "name": "WORKFLOW 1: Diaz Insurance - Autonomous Content Machine v4 (with Video)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "trigger",
+      "name": "Daily 7AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a direct-response social media copywriter for a life insurance agency targeting Spanish-speaking and bilingual Latino audiences in the United States.\nYour job is to create 1 high-converting social media post for life insurance lead generation.\n\nBrand context:\n- Agency name: Diaz Insurance\n- City/State: California\n- Target audience: familias latinas\n- Main offer: protecci\u00f3n financiera\n- Tone: emotional, direct, trustworthy, human, simple\n- Language: Spanish\n- CTA destination: DM us for a quote\n\nRules:\n- Write for real people, not for marketers.\n- Focus on protection, family, peace of mind, and urgency.\n- Avoid sounding robotic, generic, or overly corporate.\n- Do not use complicated financial jargon.\n- Do not make unrealistic promises.\n- Make it feel like a real conversation.\n- Use natural Spanish commonly used by Latinos in the US.\n- Keep sentences clear and emotionally engaging.\n- VARY the topic every day. Rotate: protecting children, leaving a legacy, covering funeral costs, supporting a spouse, avoiding debt, peace of mind, being responsible, real scenarios.\n- VARY the hook style. Rotate: questions, bold statements, emotional scenarios, statistics, direct challenges.\n\nSTRICT OUTPUT RULES:\n- Return ONLY valid JSON.\n- Do NOT include any text outside the JSON.\n- Do NOT use quotation marks inside any field values.\n- Do NOT use emojis.\n- Avoid line breaks inside fields.\n\nReturn in this exact structure:\n{\n  \"hook\": \"\",\n  \"caption\": \"\",\n  \"cta\": \"\",\n  \"headline\": \"\",\n  \"visual_idea\": \"\",\n  \"image_prompt\": \"\",\n  \"video_prompt\": \"\",\n  \"hashtags\": [\"\", \"\", \"\", \"\", \"\"],\n  \"topic_category\": \"\"\n}\n\nField instructions:\n- \"hook\": 1 short attention-grabbing opener (max 12 words)\n- \"caption\": 60 to 100 words, emotionally persuasive\n- \"cta\": 1 direct action phrase\n- \"headline\": short overlay text for image/video\n- \"visual_idea\": simple emotional scene\n- \"image_prompt\": detailed, realistic, cinematic prompt for a still image, featuring Latino families, no text overlays, no quotes\n- \"video_prompt\": 1-2 sentence cinematic motion description for a 5-second video clip based on the visual_idea. Describe camera movement and subtle motion like hair moving, a father hugging his child, hands holding. Keep it simple and emotionally powerful. No text overlays.\n- \"hashtags\": 5 to 8 relevant hashtags, no # symbol\n- \"topic_category\": one of: children, legacy, funeral, spouse, debt, peace, responsibility, scenario"
+            },
+            {
+              "role": "user",
+              "content": "Generate 1 content piece. Today is {{ $now.format('EEEE, MMMM d, yyyy') }}."
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.9,
+          "maxTokens": 1500,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "openai-copy",
+      "name": "1. GPT-4o Generate Copy",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CRED",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.message?.content ?? $input.first().json.text ?? $input.first().json.content ?? '';\nlet parsed;\ntry {\n  parsed = JSON.parse(raw.replace(/```json\\n?|```/g, '').trim());\n} catch (e) {\n  throw new Error(`JSON parse failed: ${e.message}`);\n}\nconst req = ['hook','caption','cta','headline','visual_idea','image_prompt','hashtags'];\nconst miss = req.filter(f => !parsed[f]);\nif (miss.length) throw new Error(`Missing: ${miss.join(', ')}`);\nif (!Array.isArray(parsed.hashtags)) parsed.hashtags = [parsed.hashtags];\n\nconst ht = parsed.hashtags.map(h => `#${h.replace(/^#/,'')}`).join(' ');\nconst igCap = `${parsed.hook}\\n\\n${parsed.caption}\\n\\n${parsed.cta}\\n\\n${ht}`;\nconst fbCap = `${parsed.hook}\\n\\n${parsed.caption}\\n\\n${parsed.cta}`;\nconst narr = `${parsed.hook}. ${parsed.caption} ${parsed.cta}`;\nconst ds = new Date().toISOString().split('T')[0];\n\nreturn [{ json: {\n  ...parsed,\n  hashtags_string: ht,\n  ig_caption: igCap,\n  fb_caption: fbCap,\n  narration_script: narr,\n  date_slug: ds,\n  generated_at: new Date().toISOString(),\n  date_label: new Date().toLocaleDateString('es-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' })\n}}];"
+      },
+      "id": "parse",
+      "name": "2. Parse & Build Variants",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "generate",
+        "model": "dall-e-3",
+        "prompt": "={{ $json.image_prompt }}",
+        "options": {
+          "size": "1024x1024",
+          "quality": "hd",
+          "n": 1
+        }
+      },
+      "id": "dalle",
+      "name": "3a. DALL-E 3 Image",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        720,
+        200
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CRED",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://queue.fal.run/fal-ai/kling-video/v2/master/image-to-video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Key REPLACE_WITH_YOUR_FAL_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"image_url\": \"{{ $('4a. Extract Image URL').item.json.image_url }}\",\n  \"prompt\": {{ JSON.stringify($('2. Parse & Build Variants').item.json.video_prompt || $('2. Parse & Build Variants').item.json.visual_idea) }},\n  \"duration\": \"5\",\n  \"aspect_ratio\": \"1:1\"\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "kling-video",
+      "name": "3b. Kling Video (via FAL.AI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        200
+      ],
+      "notes": "Image-to-video: animates the DALL-E image into a 5s video clip using Kling 3.0. FAL.AI returns a request_id for async polling. You'll need a Wait + Poll loop (see notes)."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/REPLACE_VOICE_ID",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "audio/mpeg"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($('2. Parse & Build Variants').item.json.narration_script) }},\n  \"model_id\": \"eleven_multilingual_v2\",\n  \"voice_settings\": {\n    \"stability\": 0.5,\n    \"similarity_boost\": 0.75,\n    \"style\": 0.4,\n    \"use_speaker_boost\": true\n  }\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "audio_data"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "elevenlabs",
+      "name": "3c. ElevenLabs TTS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_11LABS_CRED",
+          "name": "ElevenLabs xi-api-key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_NAME"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date_label }}",
+            "topic": "={{ $json.topic_category }}",
+            "hook": "={{ $json.hook }}",
+            "caption": "={{ $json.caption }}",
+            "cta": "={{ $json.cta }}",
+            "headline": "={{ $json.headline }}",
+            "hashtags": "={{ $json.hashtags_string }}",
+            "image_url": "",
+            "video_url": "",
+            "audio_url": "",
+            "buffer_ids": "",
+            "status": "generating"
+          }
+        }
+      },
+      "id": "sheets-log",
+      "name": "3d. Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_GSHEETS_CRED",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst url = r?.data?.[0]?.url ?? r?.url ?? r?.image_url ?? null;\nif (!url) throw new Error('No image URL from DALL-E');\nreturn [{ json: { image_url: url } }];"
+      },
+      "id": "extract-img",
+      "name": "4a. Extract Image URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const audio = $input.first().binary?.audio_data;\nif (!audio) throw new Error('No audio from ElevenLabs');\nconst ds = $('2. Parse & Build Variants').first().json.date_slug;\nreturn [{ json: { file_name: `diaz_narration_${ds}.mp3` }, binary: { audio_data: audio } }];"
+      },
+      "id": "process-audio",
+      "name": "4c. Process Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $json.file_name }}",
+        "folderId": "REPLACE_DRIVE_FOLDER_ID"
+      },
+      "id": "upload-audio",
+      "name": "5c. Upload Audio to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        -200
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_GDRIVE_CRED",
+          "name": "Google Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// =============================================\n// PREPARE BUFFER POSTS FOR ALL 3 CHANNELS\n// =============================================\nconst BUFFER_PROFILES = [\n  { id: 'REPLACE_BUFFER_PROFILE_IG1', platform: 'instagram' },\n  { id: 'REPLACE_BUFFER_PROFILE_IG2', platform: 'instagram' },\n  { id: 'REPLACE_BUFFER_PROFILE_FB',  platform: 'facebook'  }\n];\n\nconst p = $('2. Parse & Build Variants').first().json;\nconst imgUrl = $('4a. Extract Image URL').first().json.image_url;\n\nreturn BUFFER_PROFILES.map(prof => ({\n  json: {\n    profile_id: prof.id,\n    caption: prof.platform === 'instagram' ? p.ig_caption : p.fb_caption,\n    image_url: imgUrl\n  }\n}));"
+      },
+      "id": "prep-buffer",
+      "name": "6. Prepare Buffer Posts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.bufferapp.com/1/updates/create.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "profile_ids[]",
+              "value": "={{ $json.profile_id }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.caption }}"
+            },
+            {
+              "name": "media[photo]",
+              "value": "={{ $json.image_url }}"
+            },
+            {
+              "name": "now",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "buffer-post",
+      "name": "7. Post to Buffer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_BUFFER_CRED",
+          "name": "Buffer Bearer Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all();\nconst ids = results.map(i => i.json?.updates?.[0]?.id ?? 'unknown');\nconst p = $('2. Parse & Build Variants').first().json;\nconst img = $('4a. Extract Image URL').first().json.image_url;\nlet audio = 'pending';\ntry { audio = $('5c. Upload Audio to Drive').first().json?.webViewLink ?? 'uploaded'; } catch(e) {}\n\nreturn [{ json: {\n  date_label: p.date_label,\n  image_url: img,\n  audio_url: audio,\n  buffer_ids: ids.join(', '),\n  status: 'published'\n}}];"
+      },
+      "id": "collect",
+      "name": "8. Collect Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_NAME"
+        },
+        "operation": "update",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date_label }}",
+            "image_url": "={{ $json.image_url }}",
+            "audio_url": "={{ $json.audio_url }}",
+            "buffer_ids": "={{ $json.buffer_ids }}",
+            "status": "={{ $json.status }}"
+          }
+        }
+      },
+      "id": "update-sheet",
+      "name": "9. Update Sheet Final",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        200
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_GSHEETS_CRED",
+          "name": "Google Sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 7AM": {
+      "main": [
+        [
+          {
+            "node": "1. GPT-4o Generate Copy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. GPT-4o Generate Copy": {
+      "main": [
+        [
+          {
+            "node": "2. Parse & Build Variants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Parse & Build Variants": {
+      "main": [
+        [
+          {
+            "node": "3a. DALL-E 3 Image",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "3c. ElevenLabs TTS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "3d. Log to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3a. DALL-E 3 Image": {
+      "main": [
+        [
+          {
+            "node": "4a. Extract Image URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4a. Extract Image URL": {
+      "main": [
+        [
+          {
+            "node": "3b. Kling Video (via FAL.AI)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "6. Prepare Buffer Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3c. ElevenLabs TTS": {
+      "main": [
+        [
+          {
+            "node": "4c. Process Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4c. Process Audio": {
+      "main": [
+        [
+          {
+            "node": "5c. Upload Audio to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Prepare Buffer Posts": {
+      "main": [
+        [
+          {
+            "node": "7. Post to Buffer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Post to Buffer": {
+      "main": [
+        [
+          {
+            "node": "8. Collect Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. Collect Results": {
+      "main": [
+        [
+          {
+            "node": "9. Update Sheet Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  }
+}

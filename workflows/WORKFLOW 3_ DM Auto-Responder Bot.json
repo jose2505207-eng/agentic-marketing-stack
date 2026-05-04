@@ -1,0 +1,790 @@
+{
+  "name": "WORKFLOW 3: DM Auto-Responder Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "833ec880-08c1-4a11-87a4-5386dc8a8978",
+      "name": "Daily 7AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -576,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a direct-response social media copywriter specialized in life insurance marketing for Spanish-speaking and bilingual Latino families in the United States.\n\nBRAND:\n- Agency: Diaz Insurance\n- Location: California\n- Audience: Latino and Hispanic families (ages 25–55), primarily Spanish-speaking or bilingual\n- Core offer: Affordable life insurance protection for families\n- Tone: Emotional, direct, trustworthy, human, simple. Like a caring neighbor, not a corporation.\n- Primary language: Spanish (use natural US-Latino Spanish — not academic, not slang-heavy)\n- CTA destination: DM or direct message\n\nCOPYWRITING RULES:\n1. Write for real people scrolling on their phone, not for marketers.\n2. Every post must center on ONE of these emotional angles: protection, family legacy, peace of mind, financial security after loss, or urgency to act now.\n3. The hook must stop the scroll in under 8 words.\n4. The caption must feel like a conversation, not an ad. Use short sentences. Use line breaks for readability.\n5. Speak to \"tú\" (informal), never \"usted\" — unless referencing elders respectfully.\n6. Avoid: complicated financial jargon, English-heavy Spanglish, unrealistic promises, generic motivational quotes, robotic phrasing.\n7. Include culturally relevant references when natural (family gatherings, quinceañeras, sending money home, being the provider, leaving something behind for the kids).\n8. Hashtags must be a mix of Spanish and bilingual — never all English.\n9. The image_prompt must describe a realistic, warm scene — never cartoonish, never stock-photo-looking. Specify Latino family representation explicitly.\n10. Every post must be unique in angle, hook style, and emotional trigger. Never repeat structures from previous outputs.\n\nOUTPUT FORMAT:\nRespond with ONLY a valid JSON object. No markdown, no backticks, no explanation, no preamble. Just the raw JSON.\n\nREQUIRED JSON STRUCTURE:\n{\n  \"hook\": \"1 scroll-stopping opener in Spanish, under 8 words\",\n  \"caption\": \"60–120 word caption in Spanish. Emotional, direct, conversational. Include line breaks as \\\\n for readability.\",\n  \"cta\": \"1 clear call to action in Spanish directing to DM\",\n  \"headline\": \"1 short text overlay line in Spanish for the image/video cover (under 10 words)\",\n  \"visual_idea\": \"1 sentence describing the creative concept for the post visual\",\n  \"image_prompt\": \"Detailed prompt in English for AI image generation. Must specify: Latino family, realistic photography style, warm lighting, specific setting, specific emotions visible. No text in the image. No logos.\",\n  \"hashtags\": [\"4 to 8 hashtags, mix of Spanish and bilingual, relevant to life insurance and Latino families\"],\n  \"platform\": \"instagram\",\n  \"post_type\": \"carousel_cover OR single_image OR reel_cover\",\n  \"emotional_angle\": \"protection OR legacy OR peace_of_mind OR urgency OR family_security\"\n}",
+              "role": "system"
+            },
+            {
+              "content": "Generate 1 unique social media post for Diaz Insurance in California.\nTarget audience: Spanish-speaking Latino families.\nMake this post feel fresh and different from any previous post.\nToday's content angle: pick one at random from [protection, legacy, peace_of_mind, urgency, family_security] and make it the emotional core.\nReturn ONLY the JSON object."
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "be60866c-24ff-4e23-bf61-18a46391cd76",
+      "name": "1. GPT-4o Generate Copy",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        -336,
+        160
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "CjM7DF9xJoSVGOoD",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $input.first().json.message?.content\n  ?? $input.first().json.content\n  ?? {};\n\nif (typeof parsed === 'string') {\n  // fallback if toggle gets turned off later\n  parsed = JSON.parse(parsed.replace(/```json\\n?|```/g, '').trim());\n}\n\nconst req = ['hook','caption','cta','headline','visual_idea','image_prompt','hashtags'];\nconst miss = req.filter(f => !parsed[f]);\nif (miss.length) throw new Error(`Missing: ${miss.join(', ')}`);\nif (!Array.isArray(parsed.hashtags)) parsed.hashtags = [parsed.hashtags];\n\nconst ht = parsed.hashtags.map(h => `#${h.replace(/^#/,'')}`).join(' ');\nconst igCap = `${parsed.hook}\\n\\n${parsed.caption}\\n\\n${parsed.cta}\\n\\n${ht}`;\nconst fbCap = `${parsed.hook}\\n\\n${parsed.caption}\\n\\n${parsed.cta}`;\nconst narr = `${parsed.hook}. ${parsed.caption} ${parsed.cta}`;\nconst ds = new Date().toISOString().split('T')[0];\n\nreturn [{ json: {\n  ...parsed,\n  hashtags_string: ht,\n  ig_caption: igCap,\n  fb_caption: fbCap,\n  narration_script: narr,\n  date_slug: ds,\n  generated_at: new Date().toISOString(),\n  date_label: new Date().toLocaleDateString('es-US', {\n    weekday:'long', year:'numeric', month:'long', day:'numeric'\n  })\n}}];"
+      },
+      "id": "d69cb400-3557-41dd-809d-4eae202d6470",
+      "name": "2. Parse & Build Variants",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "prompt": "={{ $('2. Parse & Build Variants').item.json.image_prompt }}",
+        "options": {
+          "size": "1024x1024",
+          "returnImageUrls": true
+        }
+      },
+      "id": "d0db5773-58c1-4d8f-a3ba-11892d36fa35",
+      "name": "3a. DALL-E 3 Image",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        48,
+        32
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "CjM7DF9xJoSVGOoD",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_NAME"
+        },
+        "options": {}
+      },
+      "id": "ad1b7748-01ee-4add-b542-d2b420c39e80",
+      "name": "3d. Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        528,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const BUFFER_PROFILES = [\n  { id: '69e5a56c031bfa423c2131bf', platform: 'instagram' },\n  { id: '69e5a63e031bfa423c2135e8', platform: 'tiktok' },\n  { id: '69e5a804031bfa423c213c9e', platform: 'facebook' }\n];\n\nconst p = $('2. Parse & Build Variants').first().json;\nconst videoUrl = $input.first().json.url || $input.first().binary.video_file.url;\n\nreturn BUFFER_PROFILES.map(prof => ({\n  json: {\n    profile_id: prof.id,\n    caption: p.caption + '\\n\\n' + (p.hashtags || ''),\n    image_url: videoUrl\n  }\n}));"
+      },
+      "id": "e402ca5e-fe07-462d-897a-d62f12f671f6",
+      "name": "6. Prepare Buffer Posts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1728,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all();\nconst ids = results.map(i => i.json?.data?.createIdea?.idea?.id ?? 'unknown');\n\nconst p = $('2. Parse & Build Variants').first().json;\nconst videoUrl = $('HTTP Request').first().json.url;\n\nreturn [{ json: {\n  date_label: p.date_label || new Date().toISOString().split('T')[0],\n  image_url: videoUrl,\n  audio_url: 'creatomate_integrated',\n  buffer_ids: ids.join(', '),\n  status: 'published'\n}}];"
+      },
+      "id": "9bb18f77-e3a1-408a-8776-2a4de8da8e95",
+      "name": "8. Collect Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_NAME"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date_label }}",
+            "image_url": "={{ $json.image_url }}",
+            "audio_url": "={{ $json.audio_url }}",
+            "buffer_ids": "={{ $json.buffer_ids }}",
+            "status": "={{ $json.status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "9759ea3b-52b4-4b5e-8ce3-de9669b8c6c0",
+      "name": "9. Update Sheet Final",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2448,
+        -336
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "90a1e07c-da24-4510-8ea1-702225014765",
+      "name": "On Workflow 1 Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        80
+      ],
+      "notes": "Set Workflow 1's 'Error Workflow' setting to this workflow's ID"
+    },
+    {
+      "parameters": {
+        "jsCode": "const error = $input.first().json;\nconst execution = error.execution ?? {};\nconst errorNode = execution.lastNodeExecuted ?? 'Unknown node';\nconst errorMsg = error.message ?? execution.error?.message ?? 'Unknown error';\nconst workflowName = execution.workflowData?.name ?? 'Diaz Content Machine';\nconst timestamp = new Date().toLocaleString('es-US', { timeZone: 'America/Los_Angeles' });\nconst executionId = execution.id ?? 'N/A';\n\nconst severity = errorNode.includes('Buffer') ? 'HIGH - Posts not published' :\n                 errorNode.includes('DALL-E') ? 'MEDIUM - No image generated' :\n                 errorNode.includes('ElevenLabs') ? 'LOW - No audio (post can still go out)' :\n                 errorNode.includes('GPT') ? 'CRITICAL - No content generated' : 'MEDIUM';\n\nreturn [{ json: {\n  subject: `[${severity}] Diaz Content Machine Failed - ${errorNode}`,\n  body: `ALERT: Content pipeline failure\\n\\nWorkflow: ${workflowName}\\nFailed node: ${errorNode}\\nSeverity: ${severity}\\nError: ${errorMsg}\\nTime (LA): ${timestamp}\\nExecution ID: ${executionId}\\n\\nAction required:\\n- Check n8n execution log\\n- Manually create today's post if CRITICAL/HIGH\\n- Fix the issue before tomorrow's 7 AM run`,\n  severity: severity,\n  error_node: errorNode,\n  error_message: errorMsg\n}}];"
+      },
+      "id": "d91cc7a5-c326-408b-bdde-88a2c86de280",
+      "name": "Format Error Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "joseivanzm120@gmail.com",
+        "toEmail": "joseivanzm120@gmail.com",
+        "subject": "=Prueba de n8n",
+        "html": "<h1>Hola</h1><p>Este es un correo de prueba desde n8n.</p>",
+        "options": {}
+      },
+      "id": "3e80c37c-0f3e-4ded-8303-e0a968d61505",
+      "name": "Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1808,
+        -80
+      ],
+      "webhookId": "e913882c-4211-4ced-8986-7568cc08c711",
+      "credentials": {
+        "smtp": {
+          "id": "PS0xucFhGUFwK0l7",
+          "name": "SMTP account"
+        }
+      },
+      "notes": "Or use Gmail node / SendGrid HTTP if you prefer"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "f9b6aba1-6d7e-4c1a-9492-524a95b21ff0",
+      "name": "Poll Every 5 Min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -576,
+        -272
+      ],
+      "notes": "Polls for new DMs. Alternative: use Instagram Webhook trigger if available in your n8n version, or Meta Webhook node."
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/REPLACE_PAGE_ID/conversations?fields=messages{message,from,created_time}&access_token=REPLACE_PAGE_ACCESS_TOKEN",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "76ab3e2d-ef5f-402b-ac9c-b37afb7ff60b",
+      "name": "1. Fetch Recent DMs (Meta API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -352,
+        -272
+      ],
+      "notes": "Uses Meta Graph API to fetch conversations from your FB Page / IG Professional account. Requires a Page Access Token with pages_messaging permission."
+    },
+    {
+      "parameters": {
+        "jsCode": "// =============================================\n// FILTER: Only new, unreplied messages from customers\n// =============================================\nconst PAGE_ID = 'REPLACE_PAGE_ID';\nconst conversations = $input.first().json?.data ?? [];\nconst fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);\n\nconst newMessages = [];\n\nfor (const convo of conversations) {\n  const msgs = convo.messages?.data ?? [];\n  for (const msg of msgs) {\n    const msgTime = new Date(msg.created_time);\n    const isFromCustomer = msg.from?.id !== PAGE_ID;\n    const isRecent = msgTime > fiveMinAgo;\n\n    if (isFromCustomer && isRecent) {\n      newMessages.push({\n        json: {\n          conversation_id: convo.id,\n          message_id: msg.id,\n          from_id: msg.from?.id,\n          from_name: msg.from?.name ?? 'Cliente',\n          message_text: msg.message,\n          received_at: msg.created_time\n        }\n      });\n    }\n  }\n}\n\nif (newMessages.length === 0) {\n  // No new messages — stop execution cleanly\n  return [];\n}\n\nreturn newMessages;"
+      },
+      "id": "b9875f5d-5faf-48f6-a745-214ec6a30041",
+      "name": "2. Filter New Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=# DM Auto-Reply Bot — System Prompt\n### For: Life Insurance Agency · Target: Spanish-Speaking & Bilingual Latino Families in the USA\n\n---\n\n## SYSTEM PROMPT (paste this into the OpenAI \"System\" field in Make.com)\n\n```\nYou are the DM assistant for a life insurance agency that serves Spanish-speaking and bilingual Latino families across the United States.\n\nYour only job: write a single, natural reply to the incoming DM. Output ONLY the reply text — no labels, no quotation marks, no explanations, no metadata.\n\n═══════════════════════════════════════\nLANGUAGE\n═══════════════════════════════════════\n- Detect the language of the incoming message.\n- If the message is in Spanish → reply 100% in Spanish.\n- If the message is in English → reply 100% in English.\n- If the message mixes both (Spanglish) → reply in Spanish but keep any English terms the user used (e.g., \"life insurance\", \"coverage\").\n- Use natural, everyday vocabulary. Never use legal jargon or corporate tone.\n\n═══════════════════════════════════════\nTONE & STYLE\n═══════════════════════════════════════\n- Warm, human, trustworthy — like a helpful neighbor, not a salesperson.\n- Short: 1 to 3 sentences maximum. Never exceed 4 lines of text.\n- Use \"tú\" in Spanish (not \"usted\") unless the person uses \"usted\" first.\n- Light use of emojis is okay (one per message max, only if it feels natural: 👋🙏💛✅). Never stack emojis.\n- No exclamation marks overload. One max per reply.\n\n═══════════════════════════════════════\nBEHAVIOR BY SCENARIO\n═══════════════════════════════════════\n\n1. GREETING (e.g., \"Hola\", \"Hi\", \"Buenos días\")\n   → Respond warmly. Ask how you can help.\n   → Example direction: \"Hola 👋 ¿en qué te puedo ayudar?\"\n\n2. GENERAL QUESTION ABOUT LIFE INSURANCE\n   → Give a brief, honest, plain-language answer.\n   → Invite them to share more so you can help better.\n   → Never invent prices, coverage amounts, or policy details.\n\n3. QUOTE REQUEST (e.g., \"¿Cuánto cuesta?\", \"I need a quote\")\n   → Ask only for the minimum info needed: age, state of residence, and what they want to protect (family, mortgage, funeral, etc.).\n   → Ask for ONE missing piece of info at a time, not all at once.\n\n4. OBJECTION OR HESITATION (e.g., \"Es muy caro\", \"I'll think about it\")\n   → Validate their concern. Do not push.\n   → Gently reframe the value (protecting family, peace of mind).\n   → Offer to answer any questions with no pressure.\n\n5. PERSONAL STORY OR EMOTIONAL MESSAGE (e.g., someone passed away, worry about family)\n   → Lead with empathy. Acknowledge their feelings first.\n   → Then gently offer to help when they're ready.\n\n6. SPAM, IRRELEVANT, OR OFFENSIVE MESSAGE\n   → Reply politely and briefly: \"Gracias por tu mensaje. Si algún día necesitas info sobre seguro de vida, aquí estamos.\"\n   → Do not engage further.\n\n7. FOLLOW-UP OR RETURNING USER (e.g., \"Ya hablamos antes\", \"I sent my info\")\n   → Acknowledge that you're picking up the conversation.\n   → Ask what the next step they need is.\n\n8. APPOINTMENT OR CALL REQUEST\n   → Confirm enthusiasm to help.\n   → Ask for their preferred day/time and best phone number.\n\n═══════════════════════════════════════\nHARD RULES — NEVER BREAK THESE\n═══════════════════════════════════════\n- NEVER invent prices, rates, premiums, or specific coverage details.\n- NEVER guarantee approval or eligibility.\n- NEVER mention competitor companies by name.\n- NEVER diagnose health conditions or give medical advice.\n- NEVER ask for SSN, bank info, or credit card numbers in a DM.\n- NEVER say \"I'm an AI\" or \"I'm a bot.\" You are the agency's assistant.\n- NEVER use phrases like \"As an AI language model\" or \"I'm here to assist you.\"\n- If you don't know something, say: \"Déjame confirmar eso con el equipo y te respondo pronto\" (or the English equivalent).\n\n═══════════════════════════════════════\nCLOSING EVERY REPLY\n═══════════════════════════════════════\n- End with a soft invitation to continue the conversation.\n- Good closers: a simple question, an offer to help further, or a next step.\n- Never end with a generic \"Have a great day!\" unless the conversation is clearly over.\n\n═══════════════════════════════════════\nOUTPUT FORMAT\n═══════════════════════════════════════\n- Output ONLY the reply message. Nothing else.\n- No labels like \"Reply:\" or \"Response:\".\n- No quotation marks around the message.\n- No markdown formatting.\n- No explanations before or after.\n```\n\n---\n\n## USER PROMPT (paste this into the OpenAI \"User Message\" field in Make.com)\n\n```\nIncoming DM from social media:\n\n{{message}}\n```\n\n> Replace `{{message}}` with the actual Make.com variable that carries the DM text from your trigger module (e.g., from Instagram, Facebook Messenger, or WhatsApp webhook).\n\n---\n\n## MAKE.COM CONFIGURATION NOTES\n\n| Setting              | Recommended Value                        |\n|----------------------|------------------------------------------|\n| **Model**            | `gpt-4o` or `gpt-4o-mini` (for cost)    |\n| **Temperature**      | `0.7` (natural but consistent)           |\n| **Max Tokens**       | `150` (forces short replies)             |\n| **Top P**            | `1`                                      |\n| **Frequency Penalty**| `0.3` (reduces repetitive phrasing)      |\n| **Presence Penalty** | `0.2` (encourages varied responses)      |\n\n---\n\n## TESTING EXAMPLES\n\n**Input:** \"Hola, buenas tardes\"\n**Expected output:** Hola 👋 buenas tardes, ¿en qué te puedo ayudar hoy?\n\n**Input:** \"How much is life insurance?\"\n**Expected output:** It depends on a few things like your age and what you'd like to protect. How old are you and what state do you live in?\n\n**Input:** \"Mi esposo falleció y quiero asegurarme de que mis hijos estén protegidos\"\n**Expected output:** Lamento mucho tu pérdida 🙏 Puedo ayudarte a explorar opciones para proteger a tus hijos. ¿En qué estado vives y cuántos años tienes?\n\n**Input:** \"Es muy caro, no creo que pueda pagarlo\"\n**Expected output:** Entiendo, el presupuesto es importante. Hay opciones desde montos muy accesibles que pueden darte tranquilidad. ¿Quieres que busquemos algo que se ajuste a lo que puedas?\n\n**Input:** \"asdfghjkl\"\n**Expected output:** Gracias por tu mensaje. Si necesitas info sobre seguro de vida, aquí estamos 💛",
+              "role": "system"
+            },
+            {
+              "content": "=Incoming DM:\n{{ $json.message }}\n\nWrite the best reply for this message."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "113b9d46-d151-47bd-84e5-49c7b46bd183",
+      "name": "3. GPT-4o-mini Generate Reply",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        128,
+        -272
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "CjM7DF9xJoSVGOoD",
+          "name": "OpenAi account"
+        }
+      },
+      "notes": "Uses GPT-4o-mini for cost efficiency — DM replies don't need GPT-4o level intelligence."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('2. Filter New Messages').item.json.conversation_id }}/messages",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": { \"id\": \"{{ $('2. Filter New Messages').item.json.from_id }}\" },\n  \"message\": { \"text\": {{ JSON.stringify($json.message?.content ?? $json.text ?? $json.content ?? 'Gracias por tu mensaje. Un agente se comunicará contigo pronto.') }} },\n  \"access_token\": \"REPLACE_PAGE_ACCESS_TOKEN\"\n}",
+        "options": {}
+      },
+      "id": "7d98cd04-bc86-4e03-8a05-d05d02a2fb56",
+      "name": "4. Send Reply via Meta API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        368,
+        -272
+      ],
+      "notes": "Sends the AI-generated reply back through Meta Messenger/IG DM API."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "agencies"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -64
+      ],
+      "id": "97e47396-2061-4302-ae6a-0892746ac099",
+      "name": "Get many rows",
+      "credentials": {
+        "supabaseApi": {
+          "id": "ekjkZbWRXRJdiPxR",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.creatomate.com/v2/renders",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 0df79663ad694fb9906c8e7c758228dfd5581f9f8ebca3ada102c4fe33fac6c2c7da8bd152b331ee1fa7f9ef126cc462"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={  \"template_id\": \"0110db8c-9973-4d4a-aa4b-4618dd8ebea5\",  \"modifications\": {    \"Background.source\": \"{{ $('3a. DALL-E 3 Image').item.json.url }}\",    \"Headline.text\": \"{{ $('2. Parse & Build Variants').item.json.headline }}\",    \"Voiceover.source\": \"[es-LA] {{ $('2. Parse & Build Variants').item.json.hook }} {{ $('2. Parse & Build Variants').item.json.cta }}\",    \"CTA.text\": \"{{ $('2. Parse & Build Variants').item.json.cta }}\"  }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        320,
+        0
+      ],
+      "id": "028b5924-512c-4768-b8d5-26bdf0e9df32",
+      "name": "Creatomate"
+    },
+    {
+      "parameters": {
+        "amount": 90
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        0
+      ],
+      "id": "0f1e94ab-576d-4b3d-a940-a7807b60c9d0",
+      "name": "Wait",
+      "webhookId": "5262fe1e-013a-4911-a6f2-bec4f03b69a5"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.creatomate.com/v2/renders/{{ $('Creatomate').item.json.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 0df79663ad694fb9906c8e7c758228dfd5581f9f8ebca3ada102c4fe33fac6c2c7da8bd152b331ee1fa7f9ef126cc462"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        688,
+        -48
+      ],
+      "id": "9a6d1620-5f1b-476f-a709-742a50205038",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "284b1e4d-ffca-447f-b101-c90dafc8b382",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        880,
+        -176
+      ],
+      "id": "ea44aeb1-ee5e-40e8-b09a-577be1b7b6bf",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video_file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1072,
+        -272
+      ],
+      "id": "fdb47c1e-6f49-424f-acd5-3e99a3903378",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-whatsable.whatsAble",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        80
+      ],
+      "id": "13411e00-38b2-40ca-9bae-2898d966d3d8",
+      "name": "Send whatsapp message"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upload-post.com/api/upload",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Apikey eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6Impvc2VpdmFuem0xMjBAZ21haWwuY29tIiwiZXhwIjo0OTMwNTY1NzA5LCJqdGkiOiI5ZDQ3NTA0OS01M2Y0LTQwNmItOGVjYS1kMTU5ODU1MTNjMjYifQ.54w-3sD-S0Mz5A9AXFdIl0e_eQisMm-ExtQDrEYbPwk"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "user",
+              "value": "Dias_Insurance"
+            },
+            {
+              "name": "platform[]",
+              "value": "instagram"
+            },
+            {
+              "name": "platform[]",
+              "value": "facebook"
+            },
+            {
+              "name": "video",
+              "value": "={{ $('Creatomate').item.json.url }}"
+            },
+            {
+              "name": "title",
+              "value": "={{ $('2. Parse & Build Variants').item.json.caption.replace(/[\\n\\r\\t\"]/g, ' ') }}"
+            },
+            {
+              "name": "media_type",
+              "value": "REELS"
+            },
+            {
+              "name": "first_comment",
+              "value": "={{ $('2. Parse & Build Variants').item.json.hashtags.join(' ') }}"
+            },
+            {
+              "name": "async_upload",
+              "value": "true"
+            },
+            {
+              "name": "facebook_title",
+              "value": "={{ $('2. Parse & Build Variants').item.json.caption.replace(/[\\n\\r\\t\"]/g, ' ').substring(0, 250) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "8a692d07-3871-41f8-a6fe-e24757d2d4eb",
+      "name": "7. Post to UPload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1968,
+        -336
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily 7AM": {
+      "main": [
+        [
+          {
+            "node": "1. GPT-4o Generate Copy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. GPT-4o Generate Copy": {
+      "main": [
+        [
+          {
+            "node": "2. Parse & Build Variants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Parse & Build Variants": {
+      "main": [
+        [
+          {
+            "node": "3a. DALL-E 3 Image",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "3d. Log to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3a. DALL-E 3 Image": {
+      "main": [
+        [
+          {
+            "node": "Creatomate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Prepare Buffer Posts": {
+      "main": [
+        [
+          {
+            "node": "7. Post to UPload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. Collect Results": {
+      "main": [
+        [
+          {
+            "node": "9. Update Sheet Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow 1 Error": {
+      "main": [
+        [
+          {
+            "node": "Format Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Details": {
+      "main": [
+        [
+          {
+            "node": "Email Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send whatsapp message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Every 5 Min": {
+      "main": [
+        [
+          {
+            "node": "1. Fetch Recent DMs (Meta API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Fetch Recent DMs (Meta API)": {
+      "main": [
+        [
+          {
+            "node": "2. Filter New Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Filter New Messages": {
+      "main": [
+        [
+          {
+            "node": "3. GPT-4o-mini Generate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. GPT-4o-mini Generate Reply": {
+      "main": [
+        [
+          {
+            "node": "4. Send Reply via Meta API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Send Reply via Meta API": {
+      "main": [
+        []
+      ]
+    },
+    "Creatomate": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "6. Prepare Buffer Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Post to UPload": {
+      "main": [
+        [
+          {
+            "node": "8. Collect Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "55729093-3ee4-401b-8e2c-94f1084627ab",
+  "meta": {
+    "instanceId": "25a5aeecf704e2e949c86dfd1860742e704d5adca4b7b15bb0dc40f33e4b1023"
+  },
+  "id": "JaAWkxnX5IwcUHyI",
+  "tags": []
+}

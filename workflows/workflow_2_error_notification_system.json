@@ -1,0 +1,105 @@
+{
+  "name": "WORKFLOW 2: Error Notification System",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowId": "REPLACE_WITH_WORKFLOW_1_ID"
+      },
+      "id": "error-trigger",
+      "name": "On Workflow 1 Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Set Workflow 1's 'Error Workflow' setting to this workflow's ID"
+    },
+    {
+      "parameters": {
+        "jsCode": "const error = $input.first().json;\nconst execution = error.execution ?? {};\nconst errorNode = execution.lastNodeExecuted ?? 'Unknown node';\nconst errorMsg = error.message ?? execution.error?.message ?? 'Unknown error';\nconst workflowName = execution.workflowData?.name ?? 'Diaz Content Machine';\nconst timestamp = new Date().toLocaleString('es-US', { timeZone: 'America/Los_Angeles' });\nconst executionId = execution.id ?? 'N/A';\n\nconst severity = errorNode.includes('Buffer') ? 'HIGH - Posts not published' :\n                 errorNode.includes('DALL-E') ? 'MEDIUM - No image generated' :\n                 errorNode.includes('ElevenLabs') ? 'LOW - No audio (post can still go out)' :\n                 errorNode.includes('GPT') ? 'CRITICAL - No content generated' : 'MEDIUM';\n\nreturn [{ json: {\n  subject: `[${severity}] Diaz Content Machine Failed - ${errorNode}`,\n  body: `ALERT: Content pipeline failure\\n\\nWorkflow: ${workflowName}\\nFailed node: ${errorNode}\\nSeverity: ${severity}\\nError: ${errorMsg}\\nTime (LA): ${timestamp}\\nExecution ID: ${executionId}\\n\\nAction required:\\n- Check n8n execution log\\n- Manually create today's post if CRITICAL/HIGH\\n- Fix the issue before tomorrow's 7 AM run`,\n  severity: severity,\n  error_node: errorNode,\n  error_message: errorMsg\n}}];"
+      },
+      "id": "format-error",
+      "name": "Format Error Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "REPLACE_WITH_YOUR_EMAIL",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "send-email",
+      "name": "Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        -100
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_SMTP_CRED",
+          "name": "SMTP"
+        }
+      },
+      "notes": "Or use Gmail node / SendGrid HTTP if you prefer"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WITH_SLACK_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"{{ $json.subject }}\",\n  \"blocks\": [\n    {\n      \"type\": \"section\",\n      \"text\": {\n        \"type\": \"mrkdwn\",\n        \"text\": \"*{{ $json.subject }}*\\n\\n{{ $json.body.replace(/\\n/g, '\\\\n') }}\"\n      }\n    }\n  ]\n}"
+      },
+      "id": "slack-alert",
+      "name": "Slack Alert (optional)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        100
+      ],
+      "notes": "Optional: send to Slack via incoming webhook. Delete this node if not using Slack."
+    }
+  ],
+  "connections": {
+    "On Workflow 1 Error": {
+      "main": [
+        [
+          {
+            "node": "Format Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Details": {
+      "main": [
+        [
+          {
+            "node": "Email Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack Alert (optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

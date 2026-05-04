@@ -1,0 +1,211 @@
+{
+  "name": "WORKFLOW 3: DM Auto-Responder Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "poll-trigger",
+      "name": "Poll Every 5 Min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Polls for new DMs. Alternative: use Instagram Webhook trigger if available in your n8n version, or Meta Webhook node."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v19.0/REPLACE_PAGE_ID/conversations?fields=messages{message,from,created_time}&access_token=REPLACE_PAGE_ACCESS_TOKEN",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "fetch-dms",
+      "name": "1. Fetch Recent DMs (Meta API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "notes": "Uses Meta Graph API to fetch conversations from your FB Page / IG Professional account. Requires a Page Access Token with pages_messaging permission."
+    },
+    {
+      "parameters": {
+        "jsCode": "// =============================================\n// FILTER: Only new, unreplied messages from customers\n// =============================================\nconst PAGE_ID = 'REPLACE_PAGE_ID';\nconst conversations = $input.first().json?.data ?? [];\nconst fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);\n\nconst newMessages = [];\n\nfor (const convo of conversations) {\n  const msgs = convo.messages?.data ?? [];\n  for (const msg of msgs) {\n    const msgTime = new Date(msg.created_time);\n    const isFromCustomer = msg.from?.id !== PAGE_ID;\n    const isRecent = msgTime > fiveMinAgo;\n\n    if (isFromCustomer && isRecent) {\n      newMessages.push({\n        json: {\n          conversation_id: convo.id,\n          message_id: msg.id,\n          from_id: msg.from?.id,\n          from_name: msg.from?.name ?? 'Cliente',\n          message_text: msg.message,\n          received_at: msg.created_time\n        }\n      });\n    }\n  }\n}\n\nif (newMessages.length === 0) {\n  // No new messages \u2014 stop execution cleanly\n  return [];\n}\n\nreturn newMessages;"
+      },
+      "id": "filter-new",
+      "name": "2. Filter New Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a friendly, professional customer service agent for Diaz Insurance, a life insurance agency in California serving Spanish-speaking Latino families.\n\nYour job: reply to DMs from potential customers. You speak natural, warm Spanish (US Latino style). You can also reply in English if the customer writes in English.\n\nRules:\n- Be warm, empathetic, and human.\n- Never give specific policy prices or coverage amounts \u2014 you are not a licensed agent in this conversation.\n- Always guide them toward scheduling a free consultation or speaking with an agent.\n- If they ask about pricing, say something like: 'Los precios dependen de varios factores como la edad y tipo de cobertura. Un agente te puede dar una cotizaci\u00f3n personalizada sin compromiso.'\n- If they seem ready to buy, give them the agency phone number: (REPLACE_PHONE) or suggest they schedule a call.\n- Keep responses under 80 words.\n- Sound like a real person texting, not a bot.\n- If the message is spam or irrelevant, respond politely and briefly.\n- NEVER claim to be a human. If asked, say you're an assistant from Diaz Insurance.\n\nReturn ONLY the reply text, nothing else."
+            },
+            {
+              "role": "user",
+              "content": "Customer name: {{ $json.from_name }}\nTheir message: {{ $json.message_text }}\n\nWrite the reply:"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 300
+        }
+      },
+      "id": "generate-reply",
+      "name": "3. GPT-4o-mini Generate Reply",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CRED",
+          "name": "OpenAI API"
+        }
+      },
+      "notes": "Uses GPT-4o-mini for cost efficiency \u2014 DM replies don't need GPT-4o level intelligence."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('2. Filter New Messages').item.json.conversation_id }}/messages",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": { \"id\": \"{{ $('2. Filter New Messages').item.json.from_id }}\" },\n  \"message\": { \"text\": {{ JSON.stringify($json.message?.content ?? $json.text ?? $json.content ?? 'Gracias por tu mensaje. Un agente se comunicar\u00e1 contigo pronto.') }} },\n  \"access_token\": \"REPLACE_PAGE_ACCESS_TOKEN\"\n}"
+      },
+      "id": "send-reply",
+      "name": "4. Send Reply via Meta API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "notes": "Sends the AI-generated reply back through Meta Messenger/IG DM API."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "DM_Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('2. Filter New Messages').item.json.received_at }}",
+            "customer_name": "={{ $('2. Filter New Messages').item.json.from_name }}",
+            "customer_message": "={{ $('2. Filter New Messages').item.json.message_text }}",
+            "ai_reply": "={{ $json.message?.content ?? $json.text ?? '' }}",
+            "conversation_id": "={{ $('2. Filter New Messages').item.json.conversation_id }}"
+          }
+        }
+      },
+      "id": "log-dm",
+      "name": "5. Log DM to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_GSHEETS_CRED",
+          "name": "Google Sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Poll Every 5 Min": {
+      "main": [
+        [
+          {
+            "node": "1. Fetch Recent DMs (Meta API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Fetch Recent DMs (Meta API)": {
+      "main": [
+        [
+          {
+            "node": "2. Filter New Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Filter New Messages": {
+      "main": [
+        [
+          {
+            "node": "3. GPT-4o-mini Generate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. GPT-4o-mini Generate Reply": {
+      "main": [
+        [
+          {
+            "node": "4. Send Reply via Meta API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Send Reply via Meta API": {
+      "main": [
+        [
+          {
+            "node": "5. Log DM to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  }
+}
